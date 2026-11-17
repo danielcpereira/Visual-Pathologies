@@ -294,6 +294,10 @@ GameObject:
   - component: {fileID: 605852544}
   - component: {fileID: 605852548}
   - component: {fileID: 605852547}
+  - component: {fileID: 605852551}
+  - component: {fileID: 605852550}
+  - component: {fileID: 605852549}
+  - component: {fileID: 605852552}
   m_Layer: 0
   m_Name: AppSystems
   m_TagString: Untagged
@@ -406,6 +410,63 @@ MonoBehaviour:
     m_SingletonActionBindings: []
     m_Flags: 0
     m_Priority: 0
+--- !u!114 &605852549
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8076f284ee5b3480db46016038e5f3b3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.DebugTools.MetricsDebugKeys
+  gazeTargetName: Apple
+--- !u!114 &605852550
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e5b2badbb87d475cbcac270280b7504, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.Metrics.MetricsRecorder
+  head: {fileID: 0}
+  leftHand: {fileID: 0}
+  rightHand: {fileID: 0}
+  sampleRate: 10
+--- !u!114 &605852551
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f255f50bdc3d24fc5af51ec7cf28a3a4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.Metrics.SessionManager
+  participantId: P00
+--- !u!114 &605852552
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5c6ef2464fb4048278d17c36f010d4a0, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.Metrics.SheetUploader
+  webAppUrl: https://script.google.com/macros/s/AKfycbyH1piFESIXy-YgMaLK0fYonU2Qu-UvXykjeq1tBGdpIs7kchjoISBLcGVIWY7RjTOb/exec
+  token: vp-2026-xk7
+  retryInterval: 20
 --- !u!1 &629711746
 GameObject:
   m_ObjectHideFlags: 0
