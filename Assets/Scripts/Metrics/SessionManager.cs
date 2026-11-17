@@ -15,17 +15,19 @@ namespace VisualPathologies.Metrics
         public string unityVersion;
     }
 
-    // Creates a session ID and a folder for all the data of one participant.
-    // Headset: /sdcard/Android/data/com.arvi.visualpathologies/files/SessionData/<id>/
+    // Participant codes are numbered automatically (P01, P02...) and the counter is kept
+    // on the device between launches. "New participant" in the menu moves to the next code.
+    // Each launch or new participant creates a session folder:
+    // headset: /sdcard/Android/data/com.arvi.visualpathologies/files/SessionData/<id>/
     [DefaultExecutionOrder(-50)]
     public class SessionManager : MonoBehaviour
     {
         public static SessionManager Instance { get; private set; }
 
-        [SerializeField] private string participantId = "P00";
+        private const string CounterKey = "VP_ParticipantCounter";
 
         public string SessionId { get; private set; }
-        public string ParticipantId => participantId;
+        public string ParticipantId { get; private set; }
         public string SessionFolder { get; private set; }
 
         public event Action SessionStarted;
@@ -35,20 +37,45 @@ namespace VisualPathologies.Metrics
         private void Awake()
         {
             Instance = this;
-            StartNewSession(participantId);
+
+            // keep the current participant if the app is restarted
+            int counter = PlayerPrefs.GetInt(CounterKey, 0);
+            if (counter < 1)
+            {
+                counter = 1;
+                PlayerPrefs.SetInt(CounterKey, counter);
+                PlayerPrefs.Save();
+            }
+            StartSession(Format(counter));
         }
 
-        public void StartNewSession(string participant)
+        public void NewParticipant()
         {
-            participantId = string.IsNullOrWhiteSpace(participant) ? "P00" : participant.Trim();
-            SessionId = $"{DateTime.Now:yyyyMMdd-HHmmss}_{participantId}";
+            int counter = PlayerPrefs.GetInt(CounterKey, 0) + 1;
+            PlayerPrefs.SetInt(CounterKey, counter);
+            PlayerPrefs.Save();
+            StartSession(Format(counter));
+        }
+
+        public static void ResetCounter()
+        {
+            PlayerPrefs.DeleteKey(CounterKey);
+            PlayerPrefs.Save();
+        }
+
+        private static string Format(int n) => $"P{n:00}";
+
+        private void StartSession(string participant)
+        {
+            ParticipantId = participant;
+            SessionId = $"{DateTime.Now:yyyyMMdd-HHmmss}_{participant}";
             SessionFolder = Path.Combine(DataRoot, SessionId);
             Directory.CreateDirectory(SessionFolder);
 
             SessionInfo info = new SessionInfo
             {
                 sessionId = SessionId,
-                participantId = participantId,
+                participantId = participant,
                 startTime = DateTime.Now.ToString("o"),
                 deviceModel = SystemInfo.deviceModel,
                 appVersion = Application.version,

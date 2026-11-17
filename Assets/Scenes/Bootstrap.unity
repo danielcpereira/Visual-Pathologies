@@ -298,6 +298,8 @@ GameObject:
   - component: {fileID: 605852550}
   - component: {fileID: 605852549}
   - component: {fileID: 605852552}
+  - component: {fileID: 605852554}
+  - component: {fileID: 605852553}
   m_Layer: 0
   m_Name: AppSystems
   m_TagString: Untagged
@@ -467,6 +469,49 @@ MonoBehaviour:
   webAppUrl: https://script.google.com/macros/s/AKfycbyH1piFESIXy-YgMaLK0fYonU2Qu-UvXykjeq1tBGdpIs7kchjoISBLcGVIWY7RjTOb/exec
   token: vp-2026-xk7
   retryInterval: 20
+--- !u!114 &605852553
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 486d7ee8c9cd64e6c925f7cfe94928fa, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.Menu.MainMenu
+  distance: 0.65
+  heightOffset: -0.12
+  openOnStart: 1
+  hideEffectWhileOpen: 1
+  kicker: "SIMULADOR DE PATOLOGIAS DA VIS\xC3O"
+  heading: Escolhe a patologia
+  macularTitle: "Degeneresc\xEAncia macular"
+  macularText: Mancha escura no centro.
+  glaucomaTitle: Glaucoma
+  glaucomaText: "Perdes a vis\xE3o perif\xE9rica."
+  severityLabel: GRAVIDADE
+  mildText: Leve
+  moderateText: "M\xE9dia"
+  severeText: Forte
+  realWorldText: "Ver s\xF3 o mundo real"
+  startText: Experimentar
+  hintText: "Bot\xE3o Menu (comando esquerdo) ou Tab abre e fecha este menu."
+--- !u!114 &605852554
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 605852543}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 064ad938ff9c94b2993649a94f2b30cb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::VisualPathologies.Menu.XRPointers
+  maxDistance: 3
+  rayColor: {r: 0.37, g: 0.93, b: 0.84, a: 1}
 --- !u!1 &629711746
 GameObject:
   m_ObjectHideFlags: 0

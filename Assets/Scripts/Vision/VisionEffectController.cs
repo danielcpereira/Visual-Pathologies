@@ -53,6 +53,9 @@ namespace VisualPathologies.Vision
 
         public int NormalViewCount { get; private set; }
         public bool IsNormalViewActive { get; private set; }
+
+        // hides the effect without counting it as normal view (e.g. while the menu is open)
+        public bool Suppressed { get; set; }
         public VisionCondition Condition => condition;
         public Severity CurrentSeverity => severity;
 
@@ -105,7 +108,7 @@ namespace VisualPathologies.Vision
             if (quad == null)
                 return;
 
-            bool show = condition != VisionCondition.None && !IsNormalViewActive;
+            bool show = condition != VisionCondition.None && !IsNormalViewActive && !Suppressed;
             quad.SetActive(show);
             if (!show)
                 return;

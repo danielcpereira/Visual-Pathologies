@@ -83,12 +83,14 @@ namespace VisualPathologies.Metrics
             OpenFiles();
 
             VisionEffectController vision = VisionEffectController.Instance;
+            bool baseline = vision == null || vision.Condition == VisionCondition.None;
             current = new TaskResult
             {
                 run = ++runCounter,
                 taskId = taskId,
-                condition = vision != null ? vision.Condition.ToString() : "None",
-                severity = vision != null ? vision.CurrentSeverity.ToString() : "",
+                // no condition = baseline run, used for comparison
+                condition = baseline ? "Baseline" : vision.Condition.ToString(),
+                severity = baseline ? "" : vision.CurrentSeverity.ToString(),
                 meanGazeDeviation = -1f
             };
 
@@ -124,7 +126,8 @@ namespace VisualPathologies.Metrics
         public void RecordEvent(string type, string detail = "")
         {
             if (!IsTaskRunning) return;
-            eventsCsv.WriteRow(SessionId, current.run, current.taskId, Time.time - taskStart, DateTime.Now.ToString("o"), type, detail);
+            OpenFiles();
+            eventsCsv?.WriteRow(SessionId, current.run, current.taskId, Time.time - taskStart, DateTime.Now.ToString("o"), type, detail);
         }
 
         public TaskResult EndTask(bool completed)
@@ -142,7 +145,8 @@ namespace VisualPathologies.Metrics
 
             RecordEvent("task_end", completed ? "completed" : "aborted");
 
-            tasksCsv.WriteRow(SessionId, ParticipantId, current.run, current.taskId, current.condition, current.severity,
+            OpenFiles();
+            tasksCsv?.WriteRow(SessionId, ParticipantId, current.run, current.taskId, current.condition, current.severity,
                 current.completed, current.duration, current.hits, current.errors,
                 current.normalViewCount, current.normalViewTime, current.headRotation,
                 current.leftHandPath, current.rightHandPath, current.eyeTrackingRatio, current.meanGazeDeviation);
@@ -206,7 +210,8 @@ namespace VisualPathologies.Metrics
             Vector3 lp = leftHand != null ? leftHand.position : Vector3.zero;
             Vector3 rp = rightHand != null ? rightHand.position : Vector3.zero;
 
-            samplesCsv.WriteRow(SessionId, current.run, current.taskId, t,
+            OpenFiles();
+            samplesCsv?.WriteRow(SessionId, current.run, current.taskId, t,
                 hp.x, hp.y, hp.z, hr.y, hr.x, hr.z,
                 gazeDir.x, gazeDir.y, gazeDir.z, source, deviation,
                 lp.x, lp.y, lp.z, rp.x, rp.y, rp.z);
@@ -236,8 +241,11 @@ namespace VisualPathologies.Metrics
                 ? SessionManager.Instance.SessionFolder
                 : Path.Combine(SessionManager.DataRoot, "no-session");
 
-            if (folder == openFolder)
+            if (folder == openFolder && tasksCsv != null)
                 return;
+
+            if (folder != openFolder)
+                runCounter = 0; // new session: runs start again at 1
 
             CloseFiles();
             Directory.CreateDirectory(folder);
@@ -270,6 +278,13 @@ namespace VisualPathologies.Metrics
 
         private void OnApplicationQuit()
         {
+            if (IsTaskRunning)
+                EndTask(false);
+        }
+
+        private void OnDisable()
+        {
+            // stopping Play in the middle of a task: save it as not completed
             if (IsTaskRunning)
                 EndTask(false);
         }

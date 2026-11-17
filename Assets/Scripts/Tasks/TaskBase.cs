@@ -1,0 +1,47 @@
+using UnityEngine;
+using VisualPathologies.Metrics;
+
+namespace VisualPathologies.Tasks
+{
+    // Base for every task. The menu lists the tasks found in the scene and starts them.
+    // A task finishes by itself: call Complete() when the goal is reached.
+    // Metrics: call Hit() / Error() during the task; the rest is recorded automatically.
+    public abstract class TaskBase : MonoBehaviour
+    {
+        [SerializeField] private string taskId = "Task1";
+        [SerializeField] private string displayName = "Tarefa 1";
+
+        public string TaskId => taskId;
+        public string DisplayName => displayName;
+        public bool IsRunning { get; private set; }
+
+        // called by the menu
+        public void Begin()
+        {
+            IsRunning = true;
+            gameObject.SetActive(true);
+            OnBegin();
+        }
+
+        // called by the menu when the task ends (completed or cancelled)
+        public void End()
+        {
+            if (!IsRunning) return;
+            IsRunning = false;
+            OnEnd();
+        }
+
+        protected abstract void OnBegin();
+        protected virtual void OnEnd() { }
+
+        protected void Hit(string detail = "") => MetricsRecorder.Instance?.RecordHit(detail);
+        protected void Error(string detail = "") => MetricsRecorder.Instance?.RecordError(detail);
+
+        // the goal was reached: ends the task, saves it and shows the result
+        protected void Complete()
+        {
+            if (IsRunning)
+                MetricsRecorder.Instance?.EndTask(true);
+        }
+    }
+}
