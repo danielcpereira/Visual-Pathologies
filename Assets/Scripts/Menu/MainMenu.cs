@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using VisualPathologies.Metrics;
+using VisualPathologies.Table;
 using VisualPathologies.Tasks;
 using VisualPathologies.Vision;
 
@@ -59,6 +60,9 @@ namespace VisualPathologies.Menu
         [SerializeField] private string doneHeading = "Tarefa concluída";
         [SerializeField] private string cancelledHeading = "Tarefa cancelada";
         [SerializeField] private string homeText = "Voltar ao início";
+        [SerializeField] private string calibrateText = "Calibrar mesa";
+        [SerializeField] private string tableOkText = "Mesa calibrada";
+        [SerializeField] private string tableMissingText = "Mesa por calibrar";
         [SerializeField] private string participantLabel = "Participante";
         [SerializeField] private string newParticipantText = "Novo participante";
         [SerializeField] private string hintText = "Botão Menu (comando esquerdo) ou Tab abre e fecha este menu.";
@@ -77,7 +81,7 @@ namespace VisualPathologies.Menu
         private Entry running;
 
         private readonly Dictionary<Page, RectTransform> pages = new Dictionary<Page, RectTransform>();
-        private Text severityInfo, actionInfo, runningTitle, runningInfo, resultTitle, resultInfo, participantText;
+        private Text severityInfo, actionInfo, runningTitle, runningInfo, resultTitle, resultInfo, participantText, tableStatus;
 
         private void Awake()
         {
@@ -98,6 +102,8 @@ namespace VisualPathologies.Menu
         {
             if (MetricsRecorder.Instance != null)
                 MetricsRecorder.Instance.TaskEnded += OnTaskEnded;
+            if (TableCalibration.Instance != null)
+                TableCalibration.Instance.Calibrated += OnTableCalibrated;
 
             ShowPage(Page.Condition);
             SetOpen(openOnStart);
@@ -107,6 +113,15 @@ namespace VisualPathologies.Menu
         {
             if (!toggleAction.WasPressedThisFrame())
                 return;
+
+            // menu button during calibration = cancel it and go back to the menu
+            if (TableCalibration.Instance != null && TableCalibration.Instance.IsBusy)
+            {
+                TableCalibration.Instance.Cancel();
+                ShowPage(Page.Condition);
+                SetOpen(true);
+                return;
+            }
 
             if (!IsOpen)
             {
@@ -121,6 +136,7 @@ namespace VisualPathologies.Menu
         {
             IsOpen = open;
             RefreshParticipant();
+            RefreshTable();
             canvas.gameObject.SetActive(open);
             if (open)
                 PlaceInFront();
@@ -152,6 +168,30 @@ namespace VisualPathologies.Menu
         {
             string id = SessionManager.Instance != null ? SessionManager.Instance.ParticipantId : "-";
             participantText.text = $"{participantLabel} {id}";
+        }
+
+        private void RefreshTable()
+        {
+            bool ok = TableCalibration.Instance != null && TableCalibration.Instance.IsCalibrated;
+            tableStatus.text = ok ? tableOkText : tableMissingText;
+            tableStatus.color = ok ? Teal : new Color(1f, 0.75f, 0.35f, 1f);
+        }
+
+        private void StartCalibration()
+        {
+            if (TableCalibration.Instance == null)
+            {
+                Debug.LogWarning("MainMenu: no TableCalibration in the scene");
+                return;
+            }
+            SetOpen(false);
+            TableCalibration.Instance.BeginCalibration();
+        }
+
+        private void OnTableCalibrated()
+        {
+            ShowPage(Page.Condition);
+            SetOpen(true);
         }
 
         private void PlaceInFront()
@@ -307,6 +347,9 @@ namespace VisualPathologies.Menu
                 RefreshParticipant();
             };
 
+            MakeButton(p, "Calibrate", 50, 500, 240, 72, calibrateText, false).Clicked += StartCalibration;
+            tableStatus = UiFactory.MakeText(p, "TableStatus", 310, 500, 540, 72, "", 20, Muted, true, TextAnchor.MiddleLeft);
+
             Card(p, "Glaucoma", 597, UiFactory.GlaucomaIcon, glaucomaTitle, glaucomaText).Clicked += () => ChooseCondition(VisionCondition.Glaucoma);
         }
 
@@ -418,6 +461,8 @@ namespace VisualPathologies.Menu
         {
             if (MetricsRecorder.Instance != null)
                 MetricsRecorder.Instance.TaskEnded -= OnTaskEnded;
+            if (TableCalibration.Instance != null)
+                TableCalibration.Instance.Calibrated -= OnTableCalibrated;
             toggleAction?.Dispose();
         }
     }
