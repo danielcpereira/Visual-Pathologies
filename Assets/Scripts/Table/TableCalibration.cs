@@ -32,7 +32,7 @@ namespace VisualPathologies.Table
         };
         [SerializeField] private string editorHint = "No editor: clica com o rato no canto da mesa.";
         [SerializeField] private string confirmText = "A grelha coincide com a mesa real?";
-        [SerializeField] private string tooSmallText = "Pontos demasiado próximos. Vamos repetir.";
+        [SerializeField] private string tooSmallText = "Pontos demasiado próximos. Repete.";
         [SerializeField] private string retryText = "Repetir";
         [SerializeField] private string confirmButtonText = "Confirmar";
 

@@ -43,5 +43,12 @@ namespace VisualPathologies.Tasks
             if (IsRunning)
                 MetricsRecorder.Instance?.EndTask(true);
         }
+
+        // the task ran out of time or cannot continue: ends it as not completed
+        protected void Fail()
+        {
+            if (IsRunning)
+                MetricsRecorder.Instance?.EndTask(false);
+        }
     }
 }

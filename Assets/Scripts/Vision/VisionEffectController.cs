@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using VisualPathologies.Core;
@@ -8,23 +9,9 @@ namespace VisualPathologies.Vision
     public enum VisionCondition { None, MacularDegeneration, Glaucoma }
     public enum Severity { Mild, Moderate, Severe }
 
-    [Serializable]
-    public struct MaskProfile
-    {
-        public float innerAngle;  // degrees from the gaze, full effect
-        public float outerAngle;  // degrees, end of the soft edge
-        [Range(0f, 1f)] public float maxOpacity;
-
-        public MaskProfile(float inner, float outer, float opacity)
-        {
-            innerAngle = inner;
-            outerAngle = outer;
-            maxOpacity = opacity;
-        }
-    }
-
     // Puts a quad in front of the camera with the GazeMaskOverlay shader and keeps it
-    // updated with the gaze, the condition and the severity.
+    // updated with the gaze, the condition and the severity. The shape of the defect
+    // comes from a visual field map for each eye (see FieldMapFactory).
     // Also handles the "normal view" button (hold to see without the effect).
     public class VisionEffectController : MonoBehaviour
     {
@@ -38,15 +25,10 @@ namespace VisualPathologies.Vision
         [SerializeField] private VisionCondition condition = VisionCondition.MacularDegeneration;
         [SerializeField] private Severity severity = Severity.Moderate;
 
-        [Header("Macular degeneration")]
-        [SerializeField] private MaskProfile macularMild = new MaskProfile(2f, 8f, 0.75f);
-        [SerializeField] private MaskProfile macularModerate = new MaskProfile(5f, 12f, 0.9f);
-        [SerializeField] private MaskProfile macularSevere = new MaskProfile(9f, 18f, 1f);
-
-        [Header("Glaucoma")]
-        [SerializeField] private MaskProfile glaucomaMild = new MaskProfile(35f, 50f, 0.85f);
-        [SerializeField] private MaskProfile glaucomaModerate = new MaskProfile(20f, 32f, 0.95f);
-        [SerializeField] private MaskProfile glaucomaSevere = new MaskProfile(10f, 18f, 1f);
+        [Header("Blur and distortion of the rendered image")]
+        [SerializeField] private bool distortionEnabled = true;
+        [Tooltip("Turn on if the blurred zone shows up mirrored vertically compared to the veil")]
+        [SerializeField] private bool flipDistortionY;
 
         [Header("Normal view (hold)")]
         [SerializeField] private InputAction normalViewAction = new InputAction("NormalView", InputActionType.Button);
@@ -56,6 +38,7 @@ namespace VisualPathologies.Vision
 
         // hides the effect without counting it as normal view (e.g. while the menu is open)
         public bool Suppressed { get; set; }
+        public bool DistortionEnabled { get => distortionEnabled; set => distortionEnabled = value; }
         public VisionCondition Condition => condition;
         public Severity CurrentSeverity => severity;
 
@@ -64,11 +47,26 @@ namespace VisualPathologies.Vision
         public event Action<float> NormalViewEnded; // duration in seconds
 
         private static readonly int GazeDirId = Shader.PropertyToID("_GazeDir");
-        private static readonly int InnerAngleId = Shader.PropertyToID("_InnerAngle");
-        private static readonly int OuterAngleId = Shader.PropertyToID("_OuterAngle");
-        private static readonly int MaxOpacityId = Shader.PropertyToID("_MaxOpacity");
-        private static readonly int ModeId = Shader.PropertyToID("_Mode");
+        private static readonly int FieldMapLId = Shader.PropertyToID("_FieldMapL");
+        private static readonly int FieldMapRId = Shader.PropertyToID("_FieldMapR");
+        private static readonly int FieldRangeId = Shader.PropertyToID("_FieldRange");
+        private static readonly int VeilColorId = Shader.PropertyToID("_VeilColor");
+        private static readonly int CoreColorId = Shader.PropertyToID("_CoreColor");
+        private static readonly int HazeId = Shader.PropertyToID("_Haze");
+        private static readonly int NoiseAmountId = Shader.PropertyToID("_NoiseAmount");
 
+        // globals read by the VisionDistortion full screen shader
+        private static readonly int DistGazeDirId = Shader.PropertyToID("_DistGazeDir");
+        private static readonly int DistZoneLId = Shader.PropertyToID("_DistZoneL");
+        private static readonly int DistZoneRId = Shader.PropertyToID("_DistZoneR");
+        private static readonly int DistRangeId = Shader.PropertyToID("_DistRange");
+        private static readonly int DistBlurDegId = Shader.PropertyToID("_DistBlurDeg");
+        private static readonly int DistWarpDegId = Shader.PropertyToID("_DistWarpDeg");
+        private static readonly int DistDesatId = Shader.PropertyToID("_DistDesat");
+        private static readonly int DistFlipYId = Shader.PropertyToID("_DistFlipY");
+
+        private readonly Dictionary<int, FieldProfile> profiles = new Dictionary<int, FieldProfile>();
+        private FieldProfile appliedProfile;
         private GameObject quad;
         private Material mat;
         private float normalViewStart;
@@ -86,6 +84,7 @@ namespace VisualPathologies.Vision
                 normalViewAction.AddBinding("<XRController>{RightHand}/secondaryButton");
             }
 
+            BuildProfiles();
             CreateQuad();
         }
 
@@ -111,36 +110,76 @@ namespace VisualPathologies.Vision
             bool show = condition != VisionCondition.None && !IsNormalViewActive && !Suppressed;
             quad.SetActive(show);
             if (!show)
+            {
+                VisionDistortionFeature.Active = false;
                 return;
+            }
 
             Vector3 gazeDir = head.forward;
             if (GazeProvider.Instance != null && GazeProvider.Instance.Source != GazeSource.None)
                 gazeDir = GazeProvider.Instance.Direction;
 
-            MaskProfile p = GetProfile();
+            FieldProfile p = GetProfile();
+            if (p != appliedProfile)
+                ApplyProfile(p);
+
             mat.SetVector(GazeDirId, gazeDir);
-            mat.SetFloat(InnerAngleId, p.innerAngle);
-            mat.SetFloat(OuterAngleId, Mathf.Max(p.outerAngle, p.innerAngle + 0.01f));
-            mat.SetFloat(MaxOpacityId, p.maxOpacity);
-            mat.SetFloat(ModeId, condition == VisionCondition.Glaucoma ? 1f : 0f);
+
+            bool distort = distortionEnabled && p != null && p.zoneLeft != null && (p.blurDeg > 0f || p.warpDeg > 0f);
+            VisionDistortionFeature.Active = distort;
+            if (distort)
+            {
+                Shader.SetGlobalVector(DistGazeDirId, gazeDir);
+                Shader.SetGlobalFloat(DistFlipYId, flipDistortionY ? 1f : 0f);
+            }
         }
 
         public void SetCondition(VisionCondition c) => condition = c;
         public void SetSeverity(Severity s) => severity = s;
         public void ResetNormalViewCount() => NormalViewCount = 0;
 
-        private MaskProfile GetProfile()
-        {
-            if (condition == VisionCondition.Glaucoma)
-            {
-                if (severity == Severity.Mild) return glaucomaMild;
-                if (severity == Severity.Moderate) return glaucomaModerate;
-                return glaucomaSevere;
-            }
+        private static int Key(VisionCondition c, Severity sev) => (int)c * 10 + (int)sev;
 
-            if (severity == Severity.Mild) return macularMild;
-            if (severity == Severity.Moderate) return macularModerate;
-            return macularSevere;
+        // all maps are built once at start, so nothing is generated during a task
+        private void BuildProfiles()
+        {
+            VisionCondition[] conditions = { VisionCondition.MacularDegeneration, VisionCondition.Glaucoma };
+            Severity[] severities = { Severity.Mild, Severity.Moderate, Severity.Severe };
+
+            foreach (VisionCondition c in conditions)
+                foreach (Severity sev in severities)
+                    profiles[Key(c, sev)] = FieldMapFactory.Build(c, sev);
+        }
+
+        private FieldProfile GetProfile()
+        {
+            profiles.TryGetValue(Key(condition, severity), out FieldProfile p);
+            return p;
+        }
+
+        private void ApplyProfile(FieldProfile p)
+        {
+            appliedProfile = p;
+            if (p == null)
+                return;
+
+            mat.SetTexture(FieldMapLId, p.leftMap);
+            mat.SetTexture(FieldMapRId, p.rightMap);
+            mat.SetFloat(FieldRangeId, FieldMapFactory.MapRange);
+            mat.SetColor(VeilColorId, p.veilColor);
+            mat.SetColor(CoreColorId, p.coreColor);
+            mat.SetFloat(HazeId, p.haze);
+            mat.SetFloat(NoiseAmountId, p.noiseAmount);
+
+            if (p.zoneLeft != null)
+            {
+                Shader.SetGlobalTexture(DistZoneLId, p.zoneLeft);
+                Shader.SetGlobalTexture(DistZoneRId, p.zoneRight);
+                Shader.SetGlobalFloat(DistRangeId, FieldMapFactory.MapRange);
+                Shader.SetGlobalFloat(DistBlurDegId, p.blurDeg);
+                Shader.SetGlobalFloat(DistWarpDegId, p.warpDeg);
+                Shader.SetGlobalFloat(DistDesatId, p.desat);
+            }
         }
 
         private void CreateQuad()
@@ -190,8 +229,21 @@ namespace VisualPathologies.Vision
 
         private void OnDestroy()
         {
+            VisionDistortionFeature.Active = false;
+
             if (mat != null)
                 Destroy(mat);
+
+            foreach (FieldProfile p in profiles.Values)
+            {
+                if (p == null)
+                    continue;
+                Destroy(p.leftMap);
+                Destroy(p.rightMap);
+                Destroy(p.zoneLeft);
+                Destroy(p.zoneRight);
+            }
+
             if (Instance == this)
                 Instance = null;
         }

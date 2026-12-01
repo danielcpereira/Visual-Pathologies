@@ -38,6 +38,11 @@ namespace VisualPathologies.Metrics
         [SerializeField] private Transform rightHand;  // "Right Controller" if empty
         [SerializeField] private float sampleRate = 10f;
 
+        // Head and hand movement are summed at the sample rate and only once the change since
+        // the last counted pose passes these thresholds, so tracking jitter is not counted.
+        [SerializeField] private float headThresholdDeg = 1f;
+        [SerializeField] private float handThresholdM = 0.01f;
+
         public bool IsTaskRunning => current != null;
 
         // raised after each task is saved (used by the cloud upload and the results screen)
@@ -163,22 +168,6 @@ namespace VisualPathologies.Metrics
             if (!IsTaskRunning)
                 return;
 
-            if (head != null)
-            {
-                current.headRotation += Quaternion.Angle(lastHeadRot, head.rotation);
-                lastHeadRot = head.rotation;
-            }
-            if (leftHand != null)
-            {
-                current.leftHandPath += Vector3.Distance(lastLeft, leftHand.position);
-                lastLeft = leftHand.position;
-            }
-            if (rightHand != null)
-            {
-                current.rightHandPath += Vector3.Distance(lastRight, rightHand.position);
-                lastRight = rightHand.position;
-            }
-
             float t = Time.time - taskStart;
             if (t >= nextSample)
             {
@@ -187,8 +176,41 @@ namespace VisualPathologies.Metrics
             }
         }
 
+        private void AccumulateMovement()
+        {
+            if (head != null)
+            {
+                float a = Quaternion.Angle(lastHeadRot, head.rotation);
+                if (a >= headThresholdDeg)
+                {
+                    current.headRotation += a;
+                    lastHeadRot = head.rotation;
+                }
+            }
+            if (leftHand != null)
+            {
+                float d = Vector3.Distance(lastLeft, leftHand.position);
+                if (d >= handThresholdM)
+                {
+                    current.leftHandPath += d;
+                    lastLeft = leftHand.position;
+                }
+            }
+            if (rightHand != null)
+            {
+                float d = Vector3.Distance(lastRight, rightHand.position);
+                if (d >= handThresholdM)
+                {
+                    current.rightHandPath += d;
+                    lastRight = rightHand.position;
+                }
+            }
+        }
+
         private void WriteSample(float t)
         {
+            AccumulateMovement();
+
             GazeProvider gaze = GazeProvider.Instance;
             Vector3 gazeDir = gaze != null ? gaze.Direction : Vector3.zero;
             string source = gaze != null ? gaze.Source.ToString() : "None";

@@ -65,6 +65,9 @@ namespace VisualPathologies.Menu
         [SerializeField] private string tableMissingText = "Mesa por calibrar";
         [SerializeField] private string participantLabel = "Participante";
         [SerializeField] private string newParticipantText = "Novo participante";
+        [SerializeField] private string confirmParticipantText = "Confirmar {0}?";
+        [SerializeField] private string exitText = "Sair da aplicação";
+        [SerializeField] private string confirmExitText = "Confirmar saída?";
         [SerializeField] private string hintText = "Botão Menu (comando esquerdo) ou Tab abre e fecha este menu.";
 
         public bool IsOpen { get; private set; }
@@ -78,6 +81,10 @@ namespace VisualPathologies.Menu
         private InputAction toggleAction;
         private Page page;
         private readonly List<Entry> entries = new List<Entry>();
+        private MenuButton newParticipantButton;
+        private float confirmParticipantUntil;
+        private MenuButton exitButton;
+        private float confirmExitUntil;
         private Entry running;
 
         private readonly Dictionary<Page, RectTransform> pages = new Dictionary<Page, RectTransform>();
@@ -111,6 +118,20 @@ namespace VisualPathologies.Menu
 
         private void Update()
         {
+            // confirmation of "new participant" expired
+            if (confirmParticipantUntil > 0f && Time.unscaledTime > confirmParticipantUntil)
+            {
+                confirmParticipantUntil = 0f;
+                newParticipantButton.label.text = newParticipantText;
+            }
+
+            // confirmation of "exit" expired
+            if (confirmExitUntil > 0f && Time.unscaledTime > confirmExitUntil)
+            {
+                confirmExitUntil = 0f;
+                exitButton.label.text = exitText;
+            }
+
             if (!toggleAction.WasPressedThisFrame())
                 return;
 
@@ -168,6 +189,43 @@ namespace VisualPathologies.Menu
         {
             string id = SessionManager.Instance != null ? SessionManager.Instance.ParticipantId : "-";
             participantText.text = $"{participantLabel} {id}";
+        }
+
+        private void OnNewParticipantClicked()
+        {
+            SessionManager session = SessionManager.Instance;
+            if (session == null) return;
+
+            if (Time.unscaledTime > confirmParticipantUntil)
+            {
+                int next = int.Parse(session.ParticipantId.Substring(1)) + 1;
+                newParticipantButton.label.text = string.Format(confirmParticipantText, $"P{next:00}");
+                confirmParticipantUntil = Time.unscaledTime + 3f;
+                return;
+            }
+
+            confirmParticipantUntil = 0f;
+            session.NewParticipant();
+            newParticipantButton.label.text = newParticipantText;
+            RefreshParticipant();
+        }
+
+        // two clicks within 3 s, so the app is not closed by accident
+        private void OnExitClicked()
+        {
+            if (Time.unscaledTime > confirmExitUntil)
+            {
+                exitButton.label.text = confirmExitText;
+                confirmExitUntil = Time.unscaledTime + 3f;
+                return;
+            }
+
+            confirmExitUntil = 0f;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
 
         private void RefreshTable()
@@ -339,16 +397,16 @@ namespace VisualPathologies.Menu
             Heading(p, conditionHeading);
             Card(p, "None", 50, UiFactory.NormalIcon, noneTitle, noneText).Clicked += () => ChooseCondition(VisionCondition.None);
             Card(p, "Macular", 323, UiFactory.MacularIcon, macularTitle, macularText).Clicked += () => ChooseCondition(VisionCondition.MacularDegeneration);
-            MenuButton next = MakeButton(p, "NewParticipant", 650, 84, 200, 48, newParticipantText, false);
-            next.label.fontSize = 17;
-            next.Clicked += () =>
-            {
-                SessionManager.Instance?.NewParticipant();
-                RefreshParticipant();
-            };
+            // two clicks within 3 s: avoids skipping numbers by accident
+            newParticipantButton = MakeButton(p, "NewParticipant", 650, 84, 200, 48, newParticipantText, false);
+            newParticipantButton.label.fontSize = 17;
+            newParticipantButton.Clicked += OnNewParticipantClicked;
 
             MakeButton(p, "Calibrate", 50, 500, 240, 72, calibrateText, false).Clicked += StartCalibration;
-            tableStatus = UiFactory.MakeText(p, "TableStatus", 310, 500, 540, 72, "", 20, Muted, true, TextAnchor.MiddleLeft);
+            tableStatus = UiFactory.MakeText(p, "TableStatus", 310, 500, 270, 72, "", 20, Muted, true, TextAnchor.MiddleLeft);
+
+            exitButton = MakeButton(p, "Exit", 600, 500, 250, 72, exitText, false);
+            exitButton.Clicked += OnExitClicked;
 
             Card(p, "Glaucoma", 597, UiFactory.GlaucomaIcon, glaucomaTitle, glaucomaText).Clicked += () => ChooseCondition(VisionCondition.Glaucoma);
         }
