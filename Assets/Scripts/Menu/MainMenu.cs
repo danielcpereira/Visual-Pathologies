@@ -132,7 +132,8 @@ namespace VisualPathologies.Menu
                 exitButton.label.text = exitText;
             }
 
-            if (!toggleAction.WasPressedThisFrame())
+            bool handGesture = XRPointers.Instance != null && XRPointers.Instance.MenuGesturePressed;
+            if (!toggleAction.WasPressedThisFrame() && !handGesture)
                 return;
 
             // menu button during calibration = cancel it and go back to the menu

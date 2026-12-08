@@ -437,14 +437,14 @@ namespace VisualPathologies.Tasks
                 return true;
             }
 
-            if (rightTrigger != null && rightHand != null && rightTrigger.WasPressedThisFrame())
+            if (rightHand != null && ((rightTrigger != null && rightTrigger.WasPressedThisFrame()) || (XRPointers.Instance != null && XRPointers.Instance.PinchedThisFrame(true))))
             {
                 ray = new Ray(rightHand.position, rightHand.forward);
                 hand = rightHand;
                 return true;
             }
 
-            if (leftTrigger != null && leftHand != null && leftTrigger.WasPressedThisFrame())
+            if (leftHand != null && ((leftTrigger != null && leftTrigger.WasPressedThisFrame()) || (XRPointers.Instance != null && XRPointers.Instance.PinchedThisFrame(false))))
             {
                 ray = new Ray(leftHand.position, leftHand.forward);
                 hand = leftHand;

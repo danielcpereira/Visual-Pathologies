@@ -1,9 +1,15 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+#if UNITY_ANDROID && !UNITY_EDITOR
+using Unity.XR.PXR;
+#endif
 
 namespace VisualPathologies.Menu
 {
     // Controller rays for the menu (trigger = click) and mouse clicks in the editor.
+    // With PICO hand tracking (when the controllers are put down) the same "Left/Right Controller"
+    // objects follow the hand ray, the index-finger pinch is the click and a pinch of the left
+    // middle finger opens/closes the menu.
     // Also creates "Left Controller" / "Right Controller" objects that follow the
     // controllers, which the metrics use for hand movement.
     [DefaultExecutionOrder(-200)]
@@ -18,10 +24,23 @@ namespace VisualPathologies.Menu
 
         public bool RaysVisible { get; set; } = true;
 
+        // true while the headset is using the hands (no controllers)
+        public bool UsingHands { get; private set; }
+
+        // left-hand middle-finger pinch, the menu gesture (cleared every frame)
+        public bool MenuGesturePressed { get; private set; }
+
+        // index-finger pinch started this frame (only with hand tracking; controller triggers are read by the callers)
+        public bool PinchedThisFrame(bool rightHand) => rightHand ? right.pinched : left.pinched;
+
+        private const float PinchCooldown = 0.25f;
+
         private class Hand
         {
             public Transform transform;
             public InputAction position, rotation, trigger;
+            public bool pinched, pinchHeld, middleHeld;
+            public float lastPinch;
             public LineRenderer line;
             public Transform dot;
         }
@@ -86,19 +105,41 @@ namespace VisualPathologies.Menu
 
         private void Update()
         {
-            bool usedByHand = UpdateHand(left) | UpdateHand(right);
+            UsingHands = ReadHandTracking();
+            bool usedByHand = UpdateHand(left, false) | UpdateHand(right, true);
             if (!usedByHand)
                 UpdateMouse();
         }
 
         // returns true if this hand is pointing at a menu button
-        private bool UpdateHand(Hand h)
+        private bool UpdateHand(Hand h, bool isRight)
         {
-            bool tracked = h.position.controls.Count > 0;
-            if (tracked)
+            bool tracked;
+            bool clicked = false;
+            h.pinched = false;
+
+            if (UsingHands)
             {
-                h.transform.localPosition = h.position.ReadValue<Vector3>();
-                h.transform.localRotation = h.rotation.ReadValue<Quaternion>();
+                tracked = ReadHandAim(h, isRight, out clicked);
+            }
+            else
+            {
+                tracked = h.position.controls.Count > 0;
+                if (tracked)
+                {
+                    h.transform.localPosition = h.position.ReadValue<Vector3>();
+                    h.transform.localRotation = h.rotation.ReadValue<Quaternion>();
+                }
+                clicked = h.trigger.WasPressedThisFrame();
+                h.pinchHeld = h.middleHeld = false;
+#if UNITY_EDITOR
+                // test only: key P acts like an index-finger pinch of the right hand
+                if (isRight && Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame)
+                {
+                    clicked = true;
+                    h.pinched = true;
+                }
+#endif
             }
 
             bool show = tracked && RaysVisible && (raysInEditor || !Application.isEditor);
@@ -120,7 +161,7 @@ namespace VisualPathologies.Menu
                     h.dot.position = hit.point;
                     h.dot.gameObject.SetActive(true);
                     button.SetHovered();
-                    if (h.trigger.WasPressedThisFrame())
+                    if (clicked)
                         button.Click();
                 }
             }
@@ -128,6 +169,66 @@ namespace VisualPathologies.Menu
             h.line.SetPosition(0, ray.origin);
             h.line.SetPosition(1, end);
             return button != null;
+        }
+
+        // true if PICO reports that the hands (not the controllers) are the active input
+        private bool ReadHandTracking()
+        {
+            MenuGesturePressed = false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            try
+            {
+                return PXR_HandTracking.GetSettingState()
+                    && PXR_HandTracking.GetActiveInputDevice() == ActiveInputDevice.HandTrackingActive;
+            }
+            catch (System.Exception)
+            {
+                return false;
+            }
+#else
+#if UNITY_EDITOR
+            // test only: key O acts like the left middle-finger pinch (menu gesture)
+            MenuGesturePressed = Keyboard.current != null && Keyboard.current.oKey.wasPressedThisFrame;
+#endif
+            return false;
+#endif
+        }
+
+        // moves the hand object to the aim ray; returns whether the ray is valid.
+        // clicked = index-finger pinch started (with a short cooldown against double clicks)
+        private bool ReadHandAim(Hand h, bool isRight, out bool clicked)
+        {
+            clicked = false;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            HandAimState aim = new HandAimState();
+            if (!PXR_HandTracking.GetAimState(isRight ? HandType.HandRight : HandType.HandLeft, ref aim)
+                || (aim.aimStatus & HandAimStatus.AimRayValid) == 0)
+            {
+                h.pinchHeld = h.middleHeld = false;
+                return false;
+            }
+
+            h.transform.localPosition = aim.aimRayPose.Position.ToVector3();
+            h.transform.localRotation = aim.aimRayPose.Orientation.ToQuat();
+
+            bool pinch = (aim.aimStatus & HandAimStatus.AimIndexPinching) != 0;
+            if (pinch && !h.pinchHeld && Time.unscaledTime - h.lastPinch > PinchCooldown)
+            {
+                clicked = true;
+                h.pinched = true;
+                h.lastPinch = Time.unscaledTime;
+            }
+            h.pinchHeld = pinch;
+
+            // menu gesture: left middle finger
+            bool middle = (aim.aimStatus & HandAimStatus.AimMiddlePinching) != 0;
+            if (!isRight && middle && !h.middleHeld && !pinch)
+                MenuGesturePressed = true;
+            h.middleHeld = middle;
+            return true;
+#else
+            return false;
+#endif
         }
 
         private void UpdateMouse()
@@ -145,7 +246,13 @@ namespace VisualPathologies.Menu
                 return;
 
             button.SetHovered();
-            if (mouse.leftButton.wasPressedThisFrame)
+            bool click = mouse.leftButton.wasPressedThisFrame;
+#if UNITY_EDITOR
+            // test only: key P clicks the button under the mouse, like a pinch
+            if (Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame)
+                click = true;
+#endif
+            if (click)
                 button.Click();
         }
 

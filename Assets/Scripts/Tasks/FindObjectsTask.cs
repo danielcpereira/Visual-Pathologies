@@ -215,12 +215,55 @@ namespace VisualPathologies.Tasks
                 Destroy(reference.gameObject);
             GameObject copy = TaskProps.Create(kind);
             copy.transform.SetParent(hudRoot, false);
-            copy.transform.localPosition = new Vector3(-0.17f, -0.03f, -0.035f);
-            copy.transform.localRotation = Quaternion.Euler(60f, 0f, 0f);
-            copy.transform.localScale = Vector3.one * 2f;
             Destroy(copy.GetComponent<Collider>()); // only a picture, must not be pickable
             reference = copy.transform;
+            FitReference(copy.transform, kind);
         }
+
+        // the example next to the text: top of the object towards the participant, scaled to fill the same
+        // box for every object and centred in it (the objects lie flat and have very different sizes)
+        private void FitReference(Transform copy, PropKind kind)
+        {
+            bool upright = kind == PropKind.Cup || kind == PropKind.Bottle || kind == PropKind.PillBottle;
+
+            copy.localRotation = Quaternion.Euler(upright ? -20f : -65f, 0f, 0f);
+            copy.localScale = Vector3.one;
+            copy.localPosition = Vector3.zero;
+
+            Bounds b = default;
+            bool any = false;
+            foreach (Renderer r in copy.GetComponentsInChildren<Renderer>())
+            {
+                MeshFilter mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null)
+                    continue;
+
+                Bounds lb = mf.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 corner = lb.center + Vector3.Scale(lb.extents, new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+                    Vector3 p = hudRoot.InverseTransformPoint(r.transform.TransformPoint(corner));
+                    if (!any) { b = new Bounds(p, Vector3.zero); any = true; }
+                    else b.Encapsulate(p);
+                }
+            }
+
+            if (!any)
+            {
+                copy.localPosition = new Vector3(-0.145f, 0f, -0.05f);
+                return;
+            }
+
+            Vector3 size = b.size;
+            float fit = Mathf.Min(ReferenceBoxWidth / Mathf.Max(size.x, 1e-4f), ReferenceBoxHeight / Mathf.Max(size.y, 1e-4f));
+            fit = Mathf.Min(fit, 4f);
+
+            copy.localScale = Vector3.one * fit;
+            copy.localPosition = new Vector3(-0.145f, 0f, -0.05f) - b.center * fit;
+        }
+
+        private const float ReferenceBoxWidth = 0.115f;
+        private const float ReferenceBoxHeight = 0.13f;
 
         // ---------- clicks ----------
 
@@ -235,13 +278,13 @@ namespace VisualPathologies.Tasks
                 return true;
             }
 
-            if (rightTrigger != null && rightHand != null && rightTrigger.WasPressedThisFrame())
+            if (rightHand != null && ((rightTrigger != null && rightTrigger.WasPressedThisFrame()) || (XRPointers.Instance != null && XRPointers.Instance.PinchedThisFrame(true))))
             {
                 ray = new Ray(rightHand.position, rightHand.forward);
                 return true;
             }
 
-            if (leftTrigger != null && leftHand != null && leftTrigger.WasPressedThisFrame())
+            if (leftHand != null && ((leftTrigger != null && leftTrigger.WasPressedThisFrame()) || (XRPointers.Instance != null && XRPointers.Instance.PinchedThisFrame(false))))
             {
                 ray = new Ray(leftHand.position, leftHand.forward);
                 return true;
