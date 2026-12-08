@@ -83,6 +83,18 @@ namespace VisualPathologies.Table
             tipMarker.gameObject.SetActive(false);
 
             BuildHud();
+            HideTestTable();
+        }
+
+        // the virtual test table is only for the editor; in the headset it would cover the real table
+        private static void HideTestTable()
+        {
+            if (Application.isEditor)
+                return;
+
+            GameObject test = GameObject.Find("TestProps");
+            if (test != null)
+                test.SetActive(false);
         }
 
         // ---------- public API ----------

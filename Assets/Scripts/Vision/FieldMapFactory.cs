@@ -34,7 +34,7 @@ namespace VisualPathologies.Vision
         // Macular degeneration: central scotoma, size in degrees at half loss.
         // Measured scotomas in AMD patients are roughly 10-14 degrees across; enlarged here so the effect is easy to see.
         private static readonly float[] amdDiameter = { 9f, 15f, 20f };
-        private static readonly float[] amdPeak = { 0.66f, 0.93f, 0.99f };
+        private static readonly float[] amdPeak = { 0.88f, 0.98f, 1.0f };
         private static readonly float[] amdHaze = { 0.06f, 0.10f, 0.14f };
         private const float AmdAspect = 0.75f;        // height / width
 
@@ -76,20 +76,20 @@ namespace VisualPathologies.Vision
 
         private static readonly Arc[] mainArc =
         {
-            new Arc(0.30f, 0.30f, 0.80f, 2.0f, 3.5f),
-            new Arc(0.55f, -0.05f, 1.05f, 3.0f, 6.0f),
-            new Arc(0.80f, -0.15f, 1.15f, 4.0f, 8.0f)
+            new Arc(0.60f, 0.30f, 0.80f, 2.5f, 4.0f),
+            new Arc(0.88f, -0.05f, 1.05f, 3.5f, 6.5f),
+            new Arc(0.98f, -0.15f, 1.15f, 4.5f, 8.5f)
         };
 
         private static readonly Arc[] otherArc =
         {
             new Arc(0f, 0f, 1f, 2.0f, 3.0f),
-            new Arc(0.30f, 0.30f, 0.85f, 2.5f, 4.0f),
-            new Arc(0.70f, -0.15f, 1.15f, 4.0f, 7.0f)
+            new Arc(0.55f, 0.30f, 0.85f, 3.0f, 4.5f),
+            new Arc(0.92f, -0.15f, 1.15f, 4.5f, 7.5f)
         };
 
         // loss of the outer field, nasal side first
-        private static readonly float[] peripheryPeak = { 0f, 0.35f, 0.85f };
+        private static readonly float[] peripheryPeak = { 0f, 0.5f, 0.95f };
         private static readonly float[] peripheryNasal = { 40f, 30f, 16f };
         private static readonly float[] peripheryTemporal = { 50f, 40f, 34f };
         private const float PeripheryWidth = 16f;
@@ -117,10 +117,10 @@ namespace VisualPathologies.Vision
                     rightMap = mapR,
                     zoneLeft = zoneL,
                     zoneRight = zoneR,
-                    veilColor = new Color(0.28f, 0.28f, 0.30f),
-                    coreColor = new Color(0.04f, 0.04f, 0.05f),
+                    veilColor = new Color(0.05f, 0.05f, 0.06f),
+                    coreColor = new Color(0.01f, 0.01f, 0.01f),
                     haze = amdHaze[i],
-                    noiseAmount = 0.3f,
+                    noiseAmount = 0.12f,
                     blurDeg = amdBlurDeg[i],
                     warpDeg = amdWarpDeg[i],
                     desat = amdDesat[i]
@@ -130,7 +130,7 @@ namespace VisualPathologies.Vision
             if (condition == VisionCondition.Glaucoma)
             {
                 // glaucoma looks pale and washed out, so no dark core
-                Color veil = new Color(0.4f, 0.4f, 0.42f);
+                Color veil = new Color(0.05f, 0.05f, 0.06f);
                 Texture2D zoneL, zoneR;
                 Texture2D mapL = BuildGlaucoma(i, EyeSide.Left, out zoneL);
                 Texture2D mapR = BuildGlaucoma(i, EyeSide.Right, out zoneR);
@@ -141,9 +141,9 @@ namespace VisualPathologies.Vision
                     zoneLeft = zoneL,
                     zoneRight = zoneR,
                     veilColor = veil,
-                    coreColor = veil,
+                    coreColor = new Color(0.01f, 0.01f, 0.01f),
                     haze = glaucomaHaze[i],
-                    noiseAmount = 0.2f,
+                    noiseAmount = 0.1f,
                     blurDeg = glaucomaBlurDeg[i],
                     warpDeg = 0f,
                     desat = glaucomaDesat[i]
@@ -181,7 +181,7 @@ namespace VisualPathologies.Vision
                 return new Vector2(1f - Smooth(0.8f, 2.2f, d), 1f - Smooth(0.5f, 2.8f, d));
             }, eye == EyeSide.Left ? "AMD_Zone_L" : "AMD_Zone_R");
 
-            return Fill((x, y) => amdPeak[i] * (1f - Smooth(0.65f, 1.45f, distance(x, y))),
+            return Fill((x, y) => amdPeak[i] * (1f - Smooth(0.85f, 1.5f, distance(x, y))),
                 eye == EyeSide.Left ? "AMD_L" : "AMD_R");
         }
 
@@ -252,9 +252,9 @@ namespace VisualPathologies.Vision
                     // irregular edge and patchy density
                     float edge = ValueNoise(x * 0.2f + 3f, y * 0.2f + 3f, seed + 5);
                     float d = Mathf.Sqrt(best) * (1f + 0.25f * (edge * 2f - 1f));
-                    float patch = 1f + 0.35f * (ValueNoise(x * 0.18f, y * 0.18f, seed) * 2f - 1f);
+                    float patch = 1f + 0.18f * (ValueNoise(x * 0.18f, y * 0.18f, seed) * 2f - 1f);
 
-                    float radial = 1f - Smooth(0.6f, 1.4f, d / w);
+                    float radial = 1f - Smooth(0.8f, 1.4f, d / w);
                     float along = Smooth(spec.tStart - 0.12f, spec.tStart + 0.12f, t) * (1f - Smooth(spec.tEnd - 0.12f, spec.tEnd + 0.12f, t));
                     arc = spec.peak * radial * along * patch;
                 }

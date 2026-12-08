@@ -147,7 +147,7 @@ Shader "VisualPathologies/GazeMaskOverlay"
                 float hazeAlpha = saturate(_Haze * (1.0 + (n - 0.5) * _NoiseAmount));
 
                 // denser parts of the defect get darker
-                float3 lossColor = lerp(_VeilColor.rgb, _CoreColor.rgb, smoothstep(0.55, 1.0, loss));
+                float3 lossColor = lerp(_VeilColor.rgb, _CoreColor.rgb, smoothstep(0.15, 0.6, loss));
 
                 float alpha = lossAlpha + hazeAlpha * (1.0 - lossAlpha);
                 float3 color = (lossColor * lossAlpha + _HazeColor.rgb * hazeAlpha * (1.0 - lossAlpha)) / max(alpha, 1e-4);
