@@ -34,8 +34,18 @@ namespace VisualPathologies.Tasks
         protected abstract void OnBegin();
         protected virtual void OnEnd() { }
 
-        protected void Hit(string detail = "") => MetricsRecorder.Instance?.RecordHit(detail);
-        protected void Error(string detail = "") => MetricsRecorder.Instance?.RecordError(detail);
+        // right / wrong answer: recorded and with a sound (rising notes / low buzz)
+        protected void Hit(string detail = "")
+        {
+            MetricsRecorder.Instance?.RecordHit(detail);
+            FeedbackSound.PlayGood();
+        }
+
+        protected void Error(string detail = "")
+        {
+            MetricsRecorder.Instance?.RecordError(detail);
+            FeedbackSound.PlayBad();
+        }
 
         // the goal was reached: ends the task, saves it and shows the result
         protected void Complete()

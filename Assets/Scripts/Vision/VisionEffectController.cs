@@ -45,6 +45,7 @@ namespace VisualPathologies.Vision
         // for the metrics later
         public event Action NormalViewStarted;
         public event Action<float> NormalViewEnded; // duration in seconds
+        public event Action<Severity, Severity> SeverityChanged; // from, to
 
         private static readonly int GazeDirId = Shader.PropertyToID("_GazeDir");
         private static readonly int FieldMapLId = Shader.PropertyToID("_FieldMapL");
@@ -135,7 +136,15 @@ namespace VisualPathologies.Vision
         }
 
         public void SetCondition(VisionCondition c) => condition = c;
-        public void SetSeverity(Severity s) => severity = s;
+        public void SetSeverity(Severity s)
+        {
+            if (s == severity)
+                return;
+
+            Severity from = severity;
+            severity = s;
+            SeverityChanged?.Invoke(from, s);
+        }
         public void ResetNormalViewCount() => NormalViewCount = 0;
 
         private static int Key(VisionCondition c, Severity sev) => (int)c * 10 + (int)sev;

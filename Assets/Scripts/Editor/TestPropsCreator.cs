@@ -5,7 +5,7 @@ using UnityEngine;
 namespace VisualPathologies.EditorTools
 {
     // Menu: Tools > Visual Pathologies > Create Test Table
-    // Temporary table with a few objects to check the vision effects in the editor.
+    // Temporary table to check the vision effects and the tasks in the editor.
     public static class TestPropsCreator
     {
         private const string MaterialFolder = "Assets/Materials/Test";
@@ -21,12 +21,34 @@ namespace VisualPathologies.EditorTools
             Undo.RegisterCreatedObjectUndo(root, "Create Test Table");
 
             CreateProp(root, PrimitiveType.Cube, "Table", new Vector3(0f, 0.7f, 0.8f), new Vector3(1.2f, 0.05f, 0.8f), "Wood", new Color(0.55f, 0.38f, 0.22f));
-            CreateProp(root, PrimitiveType.Sphere, "Apple", new Vector3(-0.3f, 0.775f, 0.7f), Vector3.one * 0.1f, "Red", new Color(0.85f, 0.1f, 0.1f));
-            CreateProp(root, PrimitiveType.Cylinder, "Cup", new Vector3(0.3f, 0.805f, 0.7f), new Vector3(0.08f, 0.08f, 0.08f), "Blue", new Color(0.1f, 0.35f, 0.85f));
-            CreateProp(root, PrimitiveType.Cube, "Box", new Vector3(0f, 0.75f, 0.95f), new Vector3(0.12f, 0.05f, 0.08f), "Yellow", new Color(0.95f, 0.8f, 0.1f));
 
             Selection.activeGameObject = root;
             EditorSceneManager.MarkSceneDirty(root.scene);
+        }
+
+        [MenuItem("Tools/Visual Pathologies/Remove Test Objects From Table")]
+        private static void RemoveTestObjects()
+        {
+            GameObject root = GameObject.Find("TestProps");
+            if (root == null)
+            {
+                Debug.Log("No TestProps object in the scene");
+                return;
+            }
+
+            int removed = 0;
+            foreach (string name in new[] { "Apple", "Cup", "Box" })
+            {
+                Transform child = root.transform.Find(name);
+                if (child == null)
+                    continue;
+
+                Undo.DestroyObjectImmediate(child.gameObject);
+                removed++;
+            }
+
+            EditorSceneManager.MarkSceneDirty(root.scene);
+            Debug.Log("Removed " + removed + " test objects from the table");
         }
 
         private static void CreateProp(GameObject parent, PrimitiveType type, string name, Vector3 position, Vector3 scale, string materialName, Color color)

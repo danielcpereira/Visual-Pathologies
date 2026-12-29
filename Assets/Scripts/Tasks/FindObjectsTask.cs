@@ -22,7 +22,7 @@ namespace VisualPathologies.Tasks
     {
         [Header("Rules")]
         [SerializeField] private float timeLimit = 120f;
-        [SerializeField] private int targetCount = 4;
+        [SerializeField] private int targetCount = 5;
         [SerializeField] private bool showTargetName = true;
 
         [Header("Table used when none is calibrated (editor)")]
@@ -336,7 +336,7 @@ namespace VisualPathologies.Tasks
             // the objects to find, in random order, and what must stay off the table because it looks like them
             PropKind[] pool = (PropKind[])TargetPool.Clone();
             Shuffle(pool, rng);
-            int count = Mathf.Clamp(targetCount, 1, 4);
+            int count = Mathf.Clamp(targetCount, 1, 5);
             order.Clear();
             List<PropKind> excluded = new List<PropKind>();
             for (int i = 0; i < count; i++)
@@ -347,14 +347,15 @@ namespace VisualPathologies.Tasks
                     excluded.Add(twin.Value);
             }
 
-            // every target in its own quarter of the table, so the search covers the whole field
+            // the first four targets each in their own quarter of the table, so the search covers the whole field
+            // (a fifth one goes to a random quarter; placement keeps objects from overlapping)
             int[] quarters = { 0, 1, 2, 3 };
             Shuffle(quarters, rng);
 
             for (int i = 0; i < count; i++)
             {
-                float sx = (quarters[i] & 1) == 0 ? -1f : 1f;
-                float sz = (quarters[i] & 2) == 0 ? -1f : 1f;
+                float sx = (quarters[i % 4] & 1) == 0 ? -1f : 1f;
+                float sz = (quarters[i % 4] & 2) == 0 ? -1f : 1f;
                 PropKind kind = order[i];
                 float r = TaskProps.Radius(kind);
 

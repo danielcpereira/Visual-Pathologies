@@ -13,13 +13,13 @@ namespace VisualPathologies.EditorTools
             EditorUtility.RevealInFinder(SessionManager.DataRoot);
         }
 
-        // editor only; on the headset the counter resets when the app is uninstalled
-        [MenuItem("Tools/Visual Pathologies/Reset Participant Counter")]
-        private static void ResetCounter()
+        // editor only; on the headset the name resets when the app is uninstalled
+        [MenuItem("Tools/Visual Pathologies/Reset Participant Name")]
+        private static void ResetName()
         {
-            if (EditorUtility.DisplayDialog("Reset participant counter",
-                    "The next session will start again at P01 (editor only).", "Reset", "Cancel"))
-                SessionManager.ResetCounter();
+            if (EditorUtility.DisplayDialog("Reset participant name",
+                    "The next session will start as \"default\" (editor only).", "Reset", "Cancel"))
+                SessionManager.ResetName();
         }
     }
 }

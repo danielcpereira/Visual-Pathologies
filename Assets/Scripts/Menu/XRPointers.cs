@@ -24,6 +24,12 @@ namespace VisualPathologies.Menu
 
         public bool RaysVisible { get; set; } = true;
 
+        // true while the hand menu is on the left hand: the right ray works even with the main menu closed
+        // and the left one is switched off (it carries the menu)
+        public bool HandMenuActive { get; set; }
+        public Transform LeftTransform => left != null ? left.transform : null;
+        public bool LeftTracked => left != null && left.tracked;
+
         // true while the headset is using the hands (no controllers)
         public bool UsingHands { get; private set; }
 
@@ -39,7 +45,7 @@ namespace VisualPathologies.Menu
         {
             public Transform transform;
             public InputAction position, rotation, trigger;
-            public bool pinched, pinchHeld, middleHeld;
+            public bool pinched, pinchHeld, middleHeld, tracked;
             public float lastPinch;
             public LineRenderer line;
             public Transform dot;
@@ -47,6 +53,7 @@ namespace VisualPathologies.Menu
 
         private Hand left, right;
         private Camera cam;
+        private Transform origin;
         private Material rayMaterial;
 
         private void Awake()
@@ -57,7 +64,7 @@ namespace VisualPathologies.Menu
             Shader shader = Shader.Find("Sprites/Default");
             rayMaterial = shader != null ? new Material(shader) : new Material(Canvas.GetDefaultCanvasMaterial());
 
-            Transform origin = cam != null ? cam.transform.parent : null; // Camera Offset
+            origin = cam != null ? cam.transform.parent : null; // Camera Offset
             left = CreateHand("Left Controller", "LeftHand", origin);
             right = CreateHand("Right Controller", "RightHand", origin);
         }
@@ -142,7 +149,16 @@ namespace VisualPathologies.Menu
 #endif
             }
 
-            bool show = tracked && RaysVisible && (raysInEditor || !Application.isEditor);
+            h.tracked = tracked;
+
+            if (!isRight && HandMenuActive)
+            {
+                h.line.enabled = false;
+                h.dot.gameObject.SetActive(false);
+                return false;
+            }
+
+            bool show = tracked && (RaysVisible || HandMenuActive) && (raysInEditor || !Application.isEditor);
             h.line.enabled = show;
             h.dot.gameObject.SetActive(false);
             if (!show)
@@ -159,6 +175,8 @@ namespace VisualPathologies.Menu
                 {
                     end = hit.point;
                     h.dot.position = hit.point;
+                    // the dot grows while a pinch is detected, to see it on the headset
+                    h.dot.localScale = Vector3.one * (h.pinchHeld ? 0.026f : 0.012f);
                     h.dot.gameObject.SetActive(true);
                     button.SetHovered();
                     if (clicked)
@@ -169,6 +187,64 @@ namespace VisualPathologies.Menu
             h.line.SetPosition(0, ray.origin);
             h.line.SetPosition(1, end);
             return button != null;
+        }
+
+        // Palm of the left hand in world space: position and the direction the palm faces.
+        // With hand tracking it comes from the joints (wrist, index and little finger base), with
+        // controllers it is the left controller (its right side faces the palm when held).
+        public bool TryGetLeftPalm(out Vector3 position, out Vector3 normal)
+        {
+            position = Vector3.zero;
+            normal = Vector3.up;
+
+            if (UsingHands)
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                try
+                {
+                    HandJointLocations j = new HandJointLocations();
+                    j.jointLocations = new HandJointLocation[(int)HandJoint.JointMax];
+                    if (!PXR_HandTracking.GetJointLocations(HandType.HandLeft, ref j)
+                        || j.jointLocations == null || j.jointLocations.Length < (int)HandJoint.JointMax)
+                        return false;
+
+                    HandJointLocation palm = j.jointLocations[(int)HandJoint.JointPalm];
+                    HandJointLocation wrist = j.jointLocations[(int)HandJoint.JointWrist];
+                    HandJointLocation index = j.jointLocations[(int)HandJoint.JointIndexMetacarpal];
+                    HandJointLocation little = j.jointLocations[(int)HandJoint.JointLittleMetacarpal];
+
+                    HandLocationStatus ok = HandLocationStatus.PositionValid;
+                    if ((palm.locationStatus & ok) == 0 || (wrist.locationStatus & ok) == 0
+                        || (index.locationStatus & ok) == 0 || (little.locationStatus & ok) == 0)
+                        return false;
+
+                    Vector3 w = wrist.pose.Position.ToVector3();
+                    Vector3 n = Vector3.Cross(index.pose.Position.ToVector3() - w, little.pose.Position.ToVector3() - w);
+                    if (n.sqrMagnitude < 1e-8f)
+                        return false;
+
+                    Vector3 p = palm.pose.Position.ToVector3();
+                    position = origin != null ? origin.TransformPoint(p) : p;
+                    n = n.normalized;
+                    normal = origin != null ? origin.TransformDirection(n) : n;
+                    return true;
+                }
+                catch (System.Exception)
+                {
+                    return false;
+                }
+#else
+                return false;
+#endif
+            }
+
+            if (left != null && left.tracked)
+            {
+                position = left.transform.position;
+                normal = left.transform.right;
+                return true;
+            }
+            return false;
         }
 
         // true if PICO reports that the hands (not the controllers) are the active input
@@ -211,7 +287,11 @@ namespace VisualPathologies.Menu
             h.transform.localPosition = aim.aimRayPose.Position.ToVector3();
             h.transform.localRotation = aim.aimRayPose.Orientation.ToQuat();
 
-            bool pinch = (aim.aimStatus & HandAimStatus.AimIndexPinching) != 0;
+            // the PICO sample (PXR_Hand) takes the ray touch as the pinch/click; the index flag and the
+            // touch strength are kept as backups, with a lower threshold to let go (no flicker)
+            bool pinch = (aim.aimStatus & HandAimStatus.AimRayTouched) != 0
+                || (aim.aimStatus & HandAimStatus.AimIndexPinching) != 0
+                || aim.touchStrengthRay > (h.pinchHeld ? 0.5f : 0.8f);
             if (pinch && !h.pinchHeld && Time.unscaledTime - h.lastPinch > PinchCooldown)
             {
                 clicked = true;
@@ -234,7 +314,7 @@ namespace VisualPathologies.Menu
         private void UpdateMouse()
         {
             Mouse mouse = Mouse.current;
-            if (mouse == null || cam == null || !RaysVisible)
+            if (mouse == null || cam == null || (!RaysVisible && !HandMenuActive))
                 return;
 
             Ray ray = cam.ScreenPointToRay(mouse.position.ReadValue());

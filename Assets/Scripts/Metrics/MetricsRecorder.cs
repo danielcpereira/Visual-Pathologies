@@ -25,6 +25,10 @@ namespace VisualPathologies.Metrics
         public float rightHandPath;     // meters
         public float eyeTrackingRatio;  // 0..1, share of samples with eye tracking
         public float meanGazeDeviation; // degrees to the gaze target, -1 if none
+        public string severityEnd;      // level at the end of the task ("" for a baseline run)
+        public int severityChanges;     // times the level was changed during the task
+        public float timeMild, timeModerate, timeSevere; // seconds spent at each level
+        public bool severityAdjustable; // the hand menu could change the level in this run
     }
 
     // Records metrics for any task: StartTask -> RecordHit / RecordError / RecordEvent -> EndTask.
@@ -45,6 +49,9 @@ namespace VisualPathologies.Metrics
 
         public bool IsTaskRunning => current != null;
 
+        // set by the hand menu: the participant can change the level during tasks
+        public bool SeverityAdjustable { get; set; }
+
         // raised after each task is saved (used by the cloud upload and the results screen)
         public event Action<TaskResult> TaskEnded;
 
@@ -61,6 +68,12 @@ namespace VisualPathologies.Metrics
         private float deviationSum;
 
         private CsvFile tasksCsv, eventsCsv, samplesCsv;
+
+        // time spent at each level during the running task
+        private bool sevTracking;
+        private Severity sevLevel;
+        private float sevSince;
+        private readonly float[] sevTime = new float[3];
         private string openFolder;
 
         private void Awake()
@@ -77,6 +90,7 @@ namespace VisualPathologies.Metrics
             {
                 VisionEffectController.Instance.NormalViewStarted += OnNormalViewStarted;
                 VisionEffectController.Instance.NormalViewEnded += OnNormalViewEnded;
+                VisionEffectController.Instance.SeverityChanged += OnSeverityChanged;
             }
         }
 
@@ -100,6 +114,15 @@ namespace VisualPathologies.Metrics
             };
 
             taskStart = Time.time;
+
+            current.severityAdjustable = SeverityAdjustable;
+            sevTracking = !baseline;
+            System.Array.Clear(sevTime, 0, sevTime.Length);
+            if (sevTracking)
+            {
+                sevLevel = vision.CurrentSeverity;
+                sevSince = Time.time;
+            }
             gazeTarget = target;
             samples = eyeSamples = deviationCount = 0;
             deviationSum = 0f;
@@ -143,6 +166,16 @@ namespace VisualPathologies.Metrics
             if (VisionEffectController.Instance != null && VisionEffectController.Instance.IsNormalViewActive)
                 current.normalViewTime += Time.time - normalViewStart;
 
+            if (sevTracking)
+            {
+                AccumulateSeverityTime();
+                current.severityEnd = sevLevel.ToString();
+                current.timeMild = sevTime[0];
+                current.timeModerate = sevTime[1];
+                current.timeSevere = sevTime[2];
+                sevTracking = false;
+            }
+
             current.completed = completed;
             current.duration = Time.time - taskStart;
             current.eyeTrackingRatio = samples > 0 ? (float)eyeSamples / samples : 0f;
@@ -154,7 +187,9 @@ namespace VisualPathologies.Metrics
             tasksCsv?.WriteRow(SessionId, ParticipantId, current.run, current.taskId, current.condition, current.severity,
                 current.completed, current.duration, current.hits, current.errors,
                 current.normalViewCount, current.normalViewTime, current.headRotation,
-                current.leftHandPath, current.rightHandPath, current.eyeTrackingRatio, current.meanGazeDeviation);
+                current.leftHandPath, current.rightHandPath, current.eyeTrackingRatio, current.meanGazeDeviation,
+                current.severityEnd, current.severityChanges, current.timeMild, current.timeModerate, current.timeSevere,
+                current.severityAdjustable);
 
             TaskResult result = current;
             current = null;
@@ -236,7 +271,24 @@ namespace VisualPathologies.Metrics
             samplesCsv?.WriteRow(SessionId, current.run, current.taskId, t,
                 hp.x, hp.y, hp.z, hr.y, hr.x, hr.z,
                 gazeDir.x, gazeDir.y, gazeDir.z, source, deviation,
-                lp.x, lp.y, lp.z, rp.x, rp.y, rp.z);
+                lp.x, lp.y, lp.z, rp.x, rp.y, rp.z, sevTracking ? sevLevel.ToString() : "");
+        }
+
+        private void AccumulateSeverityTime()
+        {
+            sevTime[(int)sevLevel] += Time.time - sevSince;
+            sevSince = Time.time;
+        }
+
+        // the participant changed the level during a task (hand menu)
+        private void OnSeverityChanged(Severity from, Severity to)
+        {
+            if (!IsTaskRunning || !sevTracking) return;
+
+            AccumulateSeverityTime();
+            sevLevel = to;
+            current.severityChanges++;
+            RecordEvent("severity_change", from + ">" + to);
         }
 
         private void OnNormalViewStarted()
@@ -277,7 +329,8 @@ namespace VisualPathologies.Metrics
                 "session_id", "participant_id", "run", "task_id", "condition", "severity",
                 "completed", "duration_s", "hits", "errors",
                 "normal_view_count", "normal_view_time_s", "head_rotation_deg",
-                "left_hand_path_m", "right_hand_path_m", "eye_tracking_ratio", "mean_gaze_deviation_deg");
+                "left_hand_path_m", "right_hand_path_m", "eye_tracking_ratio", "mean_gaze_deviation_deg",
+                "severity_end", "severity_changes", "time_mild_s", "time_moderate_s", "time_severe_s", "severity_adjustable");
 
             eventsCsv = new CsvFile(Path.Combine(folder, "events.csv"),
                 "session_id", "run", "task_id", "time_s", "timestamp", "event", "detail");
@@ -286,7 +339,7 @@ namespace VisualPathologies.Metrics
                 "session_id", "run", "task_id", "time_s",
                 "head_x", "head_y", "head_z", "head_yaw", "head_pitch", "head_roll",
                 "gaze_x", "gaze_y", "gaze_z", "gaze_source", "gaze_deviation_deg",
-                "left_x", "left_y", "left_z", "right_x", "right_y", "right_z");
+                "left_x", "left_y", "left_z", "right_x", "right_y", "right_z", "severity");
         }
 
         private void CloseFiles()
@@ -317,6 +370,7 @@ namespace VisualPathologies.Metrics
             {
                 VisionEffectController.Instance.NormalViewStarted -= OnNormalViewStarted;
                 VisionEffectController.Instance.NormalViewEnded -= OnNormalViewEnded;
+                VisionEffectController.Instance.SeverityChanged -= OnSeverityChanged;
             }
             CloseFiles();
             if (Instance == this)

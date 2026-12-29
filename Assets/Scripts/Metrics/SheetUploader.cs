@@ -29,6 +29,12 @@ namespace VisualPathologies.Metrics
         public float rightHandPath;
         public float eyeTrackingRatio;
         public float meanGazeDeviation;
+        public string severityEnd;
+        public int severityChanges;
+        public float timeMild;
+        public float timeModerate;
+        public float timeSevere;
+        public bool severityAdjustable;
     }
 
     [Serializable]
@@ -88,7 +94,13 @@ namespace VisualPathologies.Metrics
                 leftHandPath = r.leftHandPath,
                 rightHandPath = r.rightHandPath,
                 eyeTrackingRatio = r.eyeTrackingRatio,
-                meanGazeDeviation = r.meanGazeDeviation
+                meanGazeDeviation = r.meanGazeDeviation,
+                severityEnd = r.severityEnd ?? "",
+                severityChanges = r.severityChanges,
+                timeMild = r.timeMild,
+                timeModerate = r.timeModerate,
+                timeSevere = r.timeSevere,
+                severityAdjustable = r.severityAdjustable
             };
 
             queue.items.Add(JsonUtility.ToJson(data));

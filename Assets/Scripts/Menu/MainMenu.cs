@@ -19,7 +19,7 @@ namespace VisualPathologies.Menu
     // Left controller Menu button or Tab opens/closes it. Debug keys keep working.
     public class MainMenu : MonoBehaviour
     {
-        private enum Page { Condition, Severity, Action, Running, Result }
+        private enum Page { Condition, Severity, Action, Running, Result, Name }
 
         private class Entry
         {
@@ -30,6 +30,10 @@ namespace VisualPathologies.Menu
         [Header("Placement")]
         [SerializeField] private float distance = 0.7f;
         [SerializeField] private float heightOffset = -0.05f;
+        [Tooltip("The open menu turns with the head: it stays still while you look within the dead zone and follows when you turn further.")]
+        [SerializeField] private bool followHead = true;
+        [SerializeField] private float followDeadZone = 12f; // degrees
+        [SerializeField] private float followSpeed = 5f;
         [SerializeField] private bool openOnStart = true;
         [SerializeField] private bool hideEffectWhileOpen = true;
 
@@ -56,7 +60,7 @@ namespace VisualPathologies.Menu
         [SerializeField] private string runningSuffix = "em curso";
         [SerializeField] private string runningHint = "A tarefa termina sozinha quando a completares.";
         [SerializeField] private string continueText = "Continuar";
-        [SerializeField] private string cancelText = "Cancelar tarefa";
+        [SerializeField] private string endTaskText = "Terminar tarefa";
         [SerializeField] private string doneHeading = "Tarefa concluída";
         [SerializeField] private string cancelledHeading = "Tarefa cancelada";
         [SerializeField] private string homeText = "Voltar ao início";
@@ -64,8 +68,12 @@ namespace VisualPathologies.Menu
         [SerializeField] private string tableOkText = "Mesa calibrada";
         [SerializeField] private string tableMissingText = "Mesa por calibrar";
         [SerializeField] private string participantLabel = "Participante";
-        [SerializeField] private string newParticipantText = "Novo participante";
-        [SerializeField] private string confirmParticipantText = "Confirmar {0}?";
+        [SerializeField] private string changeNameText = "Mudar nome";
+        [SerializeField] private string nameHeading = "Nome do participante";
+        [SerializeField] private string eraseText = "Apagar";
+        [SerializeField] private string spaceText = "Espaço";
+        [SerializeField] private string cancelNameText = "Cancelar";
+        [SerializeField] private string okText = "OK";
         [SerializeField] private string exitText = "Sair da aplicação";
         [SerializeField] private string confirmExitText = "Confirmar saída?";
         [SerializeField] private string hintText = "Botão Menu (comando esquerdo) ou Tab abre e fecha este menu.";
@@ -81,8 +89,9 @@ namespace VisualPathologies.Menu
         private InputAction toggleAction;
         private Page page;
         private readonly List<Entry> entries = new List<Entry>();
-        private MenuButton newParticipantButton;
-        private float confirmParticipantUntil;
+        private MenuButton changeNameButton;
+        private Text nameField;
+        private string editName = "";
         private MenuButton exitButton;
         private float confirmExitUntil;
         private Entry running;
@@ -118,12 +127,9 @@ namespace VisualPathologies.Menu
 
         private void Update()
         {
-            // confirmation of "new participant" expired
-            if (confirmParticipantUntil > 0f && Time.unscaledTime > confirmParticipantUntil)
-            {
-                confirmParticipantUntil = 0f;
-                newParticipantButton.label.text = newParticipantText;
-            }
+            // blinking caret in the name field
+            if (IsOpen && page == Page.Name)
+                RefreshNameField();
 
             // confirmation of "exit" expired
             if (confirmExitUntil > 0f && Time.unscaledTime > confirmExitUntil)
@@ -189,26 +195,61 @@ namespace VisualPathologies.Menu
         private void RefreshParticipant()
         {
             string id = SessionManager.Instance != null ? SessionManager.Instance.ParticipantId : "-";
-            participantText.text = $"{participantLabel} {id}";
+            participantText.text = $"{participantLabel}: {id}";
         }
 
-        private void OnNewParticipantClicked()
+        // ---------- participant name (on-screen keyboard) ----------
+
+        private void OpenNameEditor()
         {
-            SessionManager session = SessionManager.Instance;
-            if (session == null) return;
+            string current = SessionManager.Instance != null ? SessionManager.Instance.ParticipantId : "";
+            editName = current == SessionManager.DefaultName ? "" : current;
+            ShowPage(Page.Name);
+        }
 
-            if (Time.unscaledTime > confirmParticipantUntil)
-            {
-                int next = int.Parse(session.ParticipantId.Substring(1)) + 1;
-                newParticipantButton.label.text = string.Format(confirmParticipantText, $"P{next:00}");
-                confirmParticipantUntil = Time.unscaledTime + 3f;
+        // first letter of every word in capitals, the rest in small letters
+        private void TypeChar(char c)
+        {
+            if (editName.Length >= SessionManager.MaxNameLength)
                 return;
-            }
 
-            confirmParticipantUntil = 0f;
-            session.NewParticipant();
-            newParticipantButton.label.text = newParticipantText;
+            bool start = editName.Length == 0 || editName[editName.Length - 1] == ' ';
+            if (c == ' ' && start)
+                return;
+
+            editName += c == ' ' ? ' ' : (start ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c));
+        }
+
+        private void EraseChar()
+        {
+            if (editName.Length > 0)
+                editName = editName.Substring(0, editName.Length - 1);
+        }
+
+        private void ConfirmName()
+        {
+            if (SessionManager.Instance != null)
+                SessionManager.Instance.SetParticipantName(editName); // empty = "default"
             RefreshParticipant();
+            ShowPage(Page.Condition);
+        }
+
+        private void RefreshNameField()
+        {
+            if (nameField == null)
+                return;
+
+            if (editName.Length == 0)
+            {
+                nameField.color = new Color(1f, 1f, 1f, 0.35f);
+                nameField.text = SessionManager.DefaultName;
+            }
+            else
+            {
+                bool caret = Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0;
+                nameField.color = Color.white;
+                nameField.text = editName + (caret ? "|" : " ");
+            }
         }
 
         // two clicks within 3 s, so the app is not closed by accident
@@ -253,20 +294,46 @@ namespace VisualPathologies.Menu
             SetOpen(true);
         }
 
+        private Vector3 followForward = Vector3.forward;
+
+        // where the head looks, flattened to the horizontal plane
+        private Vector3 HeadForwardFlat()
+        {
+            Vector3 forward = head.forward;
+            forward.y = 0f;
+            if (forward.sqrMagnitude < 1e-4f)
+                forward = Vector3.forward;
+            return forward.normalized;
+        }
+
         private void PlaceInFront()
         {
             if (head == null)
                 return;
 
-            Vector3 forward = head.forward;
-            forward.y = 0f;
-            if (forward.sqrMagnitude < 1e-4f)
-                forward = Vector3.forward;
-            forward.Normalize();
+            followForward = HeadForwardFlat();
+            ApplyPlacement();
+        }
 
-            Vector3 pos = head.position + forward * distance + Vector3.up * heightOffset;
+        private void ApplyPlacement()
+        {
+            Vector3 pos = head.position + followForward * distance + Vector3.up * heightOffset;
             canvas.transform.position = pos;
             canvas.transform.rotation = Quaternion.LookRotation(pos - head.position, Vector3.up);
+        }
+
+        // the open menu follows the head: still inside the dead zone, then it catches up smoothly
+        private void LateUpdate()
+        {
+            if (!IsOpen || !followHead || head == null || canvas == null)
+                return;
+
+            float angle = Vector3.SignedAngle(followForward, HeadForwardFlat(), Vector3.up);
+            float excess = Mathf.Max(0f, Mathf.Abs(angle) - followDeadZone);
+            float step = excess * (1f - Mathf.Exp(-followSpeed * Time.unscaledDeltaTime));
+            followForward = Quaternion.AngleAxis(Mathf.Sign(angle) * step, Vector3.up) * followForward;
+
+            ApplyPlacement();
         }
 
         // ---------- actions ----------
@@ -319,6 +386,23 @@ namespace VisualPathologies.Menu
                 $"Ver visão normal: {r.normalViewCount} vez(es)";
 
             ShowPage(Page.Result);
+            SetOpen(true);
+        }
+
+        // ---------- used by the hand menu ----------
+
+        public string ConditionLabel() => ConditionName();
+
+        public string SeverityLabel(Severity s) => s == Severity.Mild ? mildText : s == Severity.Moderate ? moderateText : severeText;
+
+        // same as the menu button: open on the running task or on the start page
+        public void OpenFromHandMenu()
+        {
+            if (IsOpen) return;
+
+            bool taskRunning = MetricsRecorder.Instance != null && MetricsRecorder.Instance.IsTaskRunning;
+            if (taskRunning) ShowPage(Page.Running);
+            else if (page != Page.Result) ShowPage(Page.Condition);
             SetOpen(true);
         }
 
@@ -384,6 +468,7 @@ namespace VisualPathologies.Menu
             BuildAction(NewPage(panel, Page.Action));
             BuildRunning(NewPage(panel, Page.Running));
             BuildResult(NewPage(panel, Page.Result));
+            BuildName(NewPage(panel, Page.Name));
         }
 
         private RectTransform NewPage(RectTransform panel, Page p)
@@ -398,10 +483,9 @@ namespace VisualPathologies.Menu
             Heading(p, conditionHeading);
             Card(p, "None", 50, UiFactory.NormalIcon, noneTitle, noneText).Clicked += () => ChooseCondition(VisionCondition.None);
             Card(p, "Macular", 323, UiFactory.MacularIcon, macularTitle, macularText).Clicked += () => ChooseCondition(VisionCondition.MacularDegeneration);
-            // two clicks within 3 s: avoids skipping numbers by accident
-            newParticipantButton = MakeButton(p, "NewParticipant", 650, 84, 200, 48, newParticipantText, false);
-            newParticipantButton.label.fontSize = 17;
-            newParticipantButton.Clicked += OnNewParticipantClicked;
+            changeNameButton = MakeButton(p, "ChangeName", 650, 84, 200, 48, changeNameText, false);
+            changeNameButton.label.fontSize = 17;
+            changeNameButton.Clicked += OpenNameEditor;
 
             MakeButton(p, "Calibrate", 50, 500, 240, 72, calibrateText, false).Clicked += StartCalibration;
             tableStatus = UiFactory.MakeText(p, "TableStatus", 310, 500, 270, 72, "", 20, Muted, true, TextAnchor.MiddleLeft);
@@ -448,7 +532,7 @@ namespace VisualPathologies.Menu
             runningTitle = Heading(p, "");
             runningInfo = UiFactory.MakeText(p, "Info", 50, 160, 800, 200, "", 22, Muted);
 
-            MakeButton(p, "Cancel", 50, 500, 240, 72, cancelText, false).Clicked += () => MetricsRecorder.Instance?.EndTask(false);
+            MakeButton(p, "EndTask", 50, 500, 240, 72, endTaskText, false).Clicked += () => MetricsRecorder.Instance?.EndTask(false);
             MakeButton(p, "Continue", 610, 500, 240, 72, continueText, true).Clicked += () => SetOpen(false);
         }
 
@@ -458,6 +542,43 @@ namespace VisualPathologies.Menu
             resultInfo = UiFactory.MakeText(p, "Info", 50, 160, 800, 300, "", 24, Color.white);
 
             MakeButton(p, "Home", 600, 500, 250, 72, homeText, true).Clicked += () => ShowPage(Page.Condition);
+        }
+
+        private void BuildName(RectTransform p)
+        {
+            Heading(p, nameHeading);
+
+            RectTransform field = UiFactory.MakeRect("NameField", p, 50, 150, 800, 64);
+            UiFactory.MakeImage(field, UiFactory.Rounded, new Color(1f, 1f, 1f, 0.08f));
+            nameField = UiFactory.MakeText(field, "Name", 24, 0, 760, 64, "", 36, Color.white, true, TextAnchor.MiddleLeft);
+
+            string[] letterRows = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
+            float y = 232f;
+            foreach (string row in letterRows)
+            {
+                KeyRow(p, row, y, 64f, 72f, 28);
+                y += 66f;
+            }
+            KeyRow(p, "ÁÀÂÃÉÊÍÓÔÕÚÇ", y, 56f, 62f, 26);
+
+            MakeButton(p, "Cancel", 50, 500, 190, 72, cancelNameText, false).Clicked += () => ShowPage(Page.Condition);
+            MakeButton(p, "Erase", 250, 500, 160, 72, eraseText, false).Clicked += EraseChar;
+            MakeButton(p, "Space", 420, 500, 230, 72, spaceText, false).Clicked += () => TypeChar(' ');
+            MakeButton(p, "Ok", 660, 500, 190, 72, okText, true).Clicked += ConfirmName;
+        }
+
+        // a centred row of keys, one button per character
+        private void KeyRow(RectTransform p, string chars, float y, float keyW, float pitch, int fontSize)
+        {
+            float x = (900f - ((chars.Length - 1) * pitch + keyW)) * 0.5f;
+            foreach (char ch in chars)
+            {
+                char c = ch;
+                MenuButton key = MakeButton(p, "Key" + c, x, y, keyW, 58f, c.ToString(), false);
+                key.label.fontSize = fontSize;
+                key.Clicked += () => TypeChar(c);
+                x += pitch;
+            }
         }
 
         // ---------- widgets ----------
